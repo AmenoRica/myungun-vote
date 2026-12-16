@@ -1,0 +1,118 @@
+<!doctype html><html lang="ko"><head><meta name="robots" content="noindex,nofollow"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>명운다회 · 임원진 선거</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed&display=swap');
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+*{box-sizing:border-box}body{margin:auto;max-width:540px;padding:0 23px 110px;background:#f6f8f2;color:#123c2b;font:400 17px/1.45 'Pretendard Variable',sans-serif;letter-spacing:-.035em}
+header,.row,footer,label.option{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{padding:23px 0 17px;border-bottom:1px solid;font-size:20px;letter-spacing:-.06em}
+.en,small,time,b{font:400 17px/1.1 'Barlow Semi Condensed',sans-serif;letter-spacing:-.015em}
+h1,h2{font-weight:400;line-height:1.08;letter-spacing:-.065em}h1{font-size:46px;margin:36px 0 8px}h2{font-size:30px;margin:0 0 16px}section{margin:40px 0}small{display:block;color:#397351;margin-bottom:6px}p,.hint{font-size:15px;color:#516b5a;margin:7px 0 18px}time{font-size:28px;font-variant-numeric:tabular-nums}b{font-size:26px}
+button,input,textarea{font:inherit;letter-spacing:inherit;color:inherit;border:0;border-radius:0}
+button{background:#145237;color:white;padding:15px 18px;width:100%;cursor:pointer}button:disabled{opacity:.5}button.light{background:#e3ecdf;color:#17452f;margin-top:10px}
+input:not([type=radio]),textarea{display:block;min-width:0;width:100%;padding:13px 9px;margin:7px 0 20px;background:#fff;border-bottom:1px solid #91a796}
+input[type=radio]{appearance:none;width:19px;height:19px;border-radius:50%;border:1px solid #8da597;margin:0;flex:none}input:checked{border:5px solid white}
+.option,.result{min-height:54px;padding:11px 12px;border-top:1px solid #bdcdbd;overflow-wrap:anywhere;cursor:pointer}.option:has(:checked){background:#226042;color:white}.result{cursor:auto}
+footer{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,540px);padding:13px 23px max(13px,env(safe-area-inset-bottom));background:#f6f8f2;border-top:1px solid #cad6c8}footer button{width:56%}
+#msg{position:fixed;left:5%;right:5%;bottom:90px;margin:auto;max-width:460px;color:white;background:#803c28;padding:14px;z-index:4}#msg:empty{display:none}
+#clock{position:sticky;top:0;background:#f6f8f2;padding:10px 0;border-bottom:1px solid #bdcdbd;z-index:2}
+dialog{width:min(90%,420px);border:0;color:inherit;background:#f6f8f2;padding:24px}dialog::backdrop{background:#08291877}
+#msg{max-height:52vh;overflow:auto;line-height:1.5}#msg button{margin-top:10px;background:#fff;color:#692319}#msg strong{display:block;margin-bottom:6px}button{touch-action:manipulation;min-height:48px}input:focus-visible,button:focus-visible{outline:3px solid #af8a36}dialog{max-height:86dvh;overflow:auto}body{overflow-wrap:anywhere}
+</style></head><body>
+<header>명운다회<span class="en" id="tag">Election</span></header>
+<main id="app">불러오는 중…<noscript>오류 발생 · 자바스크립트를 허용하고 새로고침하세요.</noscript></main><div id="msg" role="alert"></div><dialog id="review"></dialog>
+<script>
+const $=id=>document.getElementById(id), roles=['회장','부회장','회계','홍보부장','교육부장'], app=$('app'), modal=$('review');
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const kst=t=>new Date(t+32400000).toISOString().slice(0,16), stamp=t=>kst(t).replace('T',' '), range=c=>stamp(c.start)+' – '+stamp(c.end)+' KST';
+let pin='',token='',data,busy=false,timer,offset=0,checkTimer;
+const now=()=>Date.now()+offset;
+const ENDPOINT='https://script.google.com/macros/s/AKfycbw_3eRqNruW4tLM1gmjxmA975sQdsFXSP1UijnHjy3GixN1vncQQVZipV7S9Uo8AApg/exec';
+function note(message,retry){
+  const el=$('msg');el.replaceChildren();
+  if(!message)return;
+  if(modal.open)modal.close();
+  const title=document.createElement('strong');title.textContent='오류 발생';
+  const body=document.createElement('div');body.textContent=message;
+  const b=document.createElement('button');b.textContent=retry?'다시 시도':'입력 확인';
+  b.onclick=()=>{note('');if(retry)retry();else if($('code'))$('code').focus()};
+  el.append(title,body,b);b.focus({preventScroll:true});
+}
+async function rpc(q){
+  const ctrl=new AbortController(),id=setTimeout(()=>ctrl.abort(),26000);
+  try{
+    const res=await fetch(ENDPOINT,{method:'POST',body:JSON.stringify(q),credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl.signal});
+    if(!res.ok)throw Error();
+    const obj=await res.json();
+    if(!obj.error&&(!Number.isFinite(obj.now)||!['empty','wait','open','closed','done','full'].includes(obj.state)))throw Error();
+    return obj;
+  }finally{clearTimeout(id)}
+}
+async function request(op,extra={}){
+  if(busy)return;
+  busy=true;note('');clearTimeout(checkTimer);
+  const btn=modal.open?$('submit'):document.querySelector('main button');
+  const old=btn?.textContent;
+  if(btn)btn.textContent=op==='vote'?'제출 확인 중…':'확인 중…';
+  document.querySelectorAll('button,input').forEach(b=>b.disabled=true);
+  try{
+    const r=await rpc({op,pin,token,...extra});
+    if(r.error){
+      if(r.error.includes('입장번호')){clearInterval(timer);login();note('입장번호를 확인하고 다시 입력하세요.');return}
+      note(r.error+' 같은 창에서 다시 시도하세요.',()=>request(op,extra));return;
+    }
+    offset=r.now-Date.now();clearInterval(timer);
+    if(modal.open)modal.close();
+    data=r;voter(r);
+  }catch{
+    note(op==='vote'?'제출 여부를 확인할 수 없습니다. 연결을 확인한 뒤 이 창에서 같은 선택으로 다시 시도하세요. 이미 접수된 표는 중복 처리되지 않습니다.':'서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 이 창에서 다시 시도하세요.',()=>request(op,extra));
+  }finally{
+    busy=false;if(btn)btn.textContent=old;
+    document.querySelectorAll('button,input').forEach(b=>b.disabled=false);
+  }
+}
+function login(){
+  app.innerHTML='<h1>임원진 선거</h1><p>현장에서 안내받은 입장번호를 입력하세요.</p><form id="login" novalidate><label>입장번호<input id="code" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"></label><button>입장하기</button></form>';
+  $('login').onsubmit=e=>{
+    e.preventDefault();
+    pin=$('code').value;
+    if(!/^\d{4}$/.test(pin)){note('현장 입장번호 네 자리를 입력한 뒤 다시 눌러 주세요.');return}
+    try{
+      token=localStorage.getItem('myungun.vote.v1');if(!/^[a-f0-9]{32}$/.test(token))token=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+      localStorage.setItem('myungun.vote.v1',token);
+    }catch{note('저장소를 사용할 수 없습니다. 기본 브라우저에서 열어 주세요.');return}
+    request('view');
+  }
+}
+function labels(a){return a.length===1?['찬성','반대']:a}
+function heading(a,i){return '<small>0'+(i+1)+'</small><h2>'+roles[i]+'</h2>'+(a.length===1?'<p>'+esc(a[0])+' 후보</p>':'')}
+function voter(r){
+  const states={empty:['선거 준비 중','아직 등록된 선거가 없습니다.'],wait:['시작 대기 중','시작 시각에 투표지가 열립니다.'],closed:['투표 마감','투표 시간이 종료되었습니다.'],done:['제출 완료','다섯 직책의 투표가 접수되었습니다. 이 창을 닫아도 됩니다.'],full:['접수 종료','설정한 참여 인원에 도달했습니다.']};
+  if(r.state!=='open'){
+    const [title,info]=states[r.state];
+    app.innerHTML='<h1>'+title+'</h1><p>'+info+'</p>'+(r.start?'<div class="hint">'+range(r)+'</div>':'')+(['wait','empty'].includes(r.state)?'<button class="light" onclick="request(\'view\')">새로고침</button>':'');
+    if(r.state==='wait')checkTimer=setTimeout(()=>request('view'),Math.min(20000,Math.max(500,r.start-now()))+Math.random()*2500);
+    return;
+  }
+  app.innerHTML='<h1>임원진 선거</h1><p>직책마다 하나씩 선택해 주세요.</p><div class="row" id="clock">남은 시간<time id="left"></time></div><form id="ballot">'+r.names.map((a,i)=>'<section role="group" aria-label="'+roles[i]+'">'+heading(a,i)+labels(a).map((n,j)=>'<label class="option">'+esc(n)+'<input required type="radio" name="r'+i+'" value="'+j+'"></label>').join('')+'</section>').join('')+'<footer><span><b id="progress">0 / 5</b> 선택</span><button>선택 확인</button></footer></form>';
+  const form=$('ballot');
+  form.onchange=()=>$('progress').textContent=form.querySelectorAll(':checked').length+' / 5';
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const picks=roles.map((_,i)=>Number(form.elements['r'+i].value));
+    modal.innerHTML='<h2>선택 확인</h2>'+picks.map((j,i)=>'<div class="row result">'+roles[i]+'<span>'+esc(labels(r.names[i])[j])+'</span></div>').join('')+'<p>제출 후에는 수정할 수 없습니다.</p><button id="submit">투표 제출</button><button class="light" onclick="modal.close()">돌아가기</button>';
+    $('submit').onclick=()=>request('vote',{id:r.id,picks});modal.showModal();
+  };
+  function tick(){
+    const s=Math.ceil((r.end-now())/1000);
+    if(s<=0){
+      clearInterval(timer);modal.close();app.innerHTML='<h1>투표 마감</h1><p>투표 시간이 종료되었습니다.</p>';delete r.names;note('');return;
+    }
+    $('left').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  }
+  timer=setInterval(tick,250);tick();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&data?.state==='wait'&&!busy)request('view')});
+login();
+</script></body></html>
